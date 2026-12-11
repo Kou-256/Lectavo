@@ -730,3 +730,34 @@ class FormulaStructureTests(unittest.TestCase):
         texts = self._texts()
         self.assertFalse(any("0.333" in text for text in texts), texts)
         self.assertFalse(any("Distance" in text for text in texts), texts)
+
+
+class _FakeLine(list):
+    """A pdfminer-like text line: a list of characters with a bounding box."""
+
+    def __init__(self, x0, y0, x1, y1, size=9.5):
+        super().__init__([SimpleNamespace(size=size, get_text=lambda: "a")])
+        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
+
+
+class ColumnGutterTests(unittest.TestCase):
+    def test_fragments_are_not_joined_across_the_column_gap(self) -> None:
+        from movie_slide_notes.pdf_translate.layout import column_gutters, merge_row_fragments
+
+        left = [_FakeLine(43, 300 - 12 * i, 290, 309 - 12 * i) for i in range(8)]
+        right = [[_FakeLine(306, 300 - 12 * i, 553, 309 - 12 * i)] for i in range(8)]
+        boxes = [left, *right]
+        gutters = column_gutters(boxes, 595)
+        self.assertTrue(any(start >= 290 and end <= 306 for start, end in gutters), gutters)
+        merged = merge_row_fragments(boxes, gutters)
+        self.assertEqual(len(merged), len(boxes))
+        # Without the gutter the reference column would be swallowed.
+        self.assertLess(len(merge_row_fragments(boxes)), len(boxes))
+
+    def test_a_cut_line_inside_one_column_is_joined(self) -> None:
+        from movie_slide_notes.pdf_translate.layout import merge_row_fragments
+
+        paragraph = [_FakeLine(43, 300, 222, 309), _FakeLine(43, 288, 220, 297)]
+        piece = [_FakeLine(234, 300, 269, 309)]
+        merged = merge_row_fragments([paragraph, piece], [(290, 305)])
+        self.assertEqual(len(merged), 1)

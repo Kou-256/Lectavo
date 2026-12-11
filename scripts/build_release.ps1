@@ -170,6 +170,7 @@ try {
     $ReleaseNotes = @"
 Lectavo $Version
 
+- 0.5.7: Translation check with automatic retries and per-page findings; columns no longer joined.
 - 0.5.6: Formulas kept even when split or in a math font's own encoding; no gaps in paragraphs with exponents.
 - 0.5.5: Video and audio preview; tick labels and overflowing letters fixed in PDF translation.
 - 0.5.4: Edit translated PDFs (text, figures, images, erasing); select and copy text across pages in the comparison view.

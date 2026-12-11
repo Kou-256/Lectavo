@@ -382,7 +382,7 @@ def is_formula_row(row: list, box_width: float, single: bool) -> bool:
     return displayed and is_math_line(items)
 
 
-def split_math(lines: list) -> list[list]:
+def split_math(lines: list, kept: list | None = None) -> list[list]:
     """Split a text box around formula and number-only rows, which stay as they are.
 
     A number-only row is usually tick labels that pdfminer grouped with an
@@ -398,6 +398,8 @@ def split_math(lines: list) -> list[list]:
             edge and all(is_label_line(line) for line in row)
         )
         if keep:
+            if kept is not None:
+                kept.append((row, "formula" if not all(is_label_line(x) for x in row) else "label"))
             if groups[-1]:
                 groups.append([])
         else:
@@ -608,7 +610,9 @@ def reading_order(lines: list) -> list:
     return [line for row in rows_of(lines) for line in row]
 
 
-def _block_from_lines(index: int, lines: list, page_width: float) -> TextBlock | None:
+def _block_from_lines(
+    index: int, lines: list, page_width: float, kept: list | None = None
+) -> TextBlock | None:
     from pdfminer.layout import LTChar
 
     chars = [c for line in lines for c in line if isinstance(c, LTChar)]
@@ -619,6 +623,9 @@ def _block_from_lines(index: int, lines: list, page_width: float) -> TextBlock |
     text = join_lines([line_markup(row_items(row)) for row in rows_of(lines)])
     plain = strip_tags(text)
     if not should_translate(plain) or looks_like_reference(plain):
+        if kept is not None:
+            reason = "reference" if looks_like_reference(plain) else "not_prose"
+            kept.append(_kept_text(index, lines, plain, reason))
         return None
     sizes = [c.size for c in chars if c.size > 0]
     bold, serif = _font_flags([c.fontname for c in chars])
@@ -640,6 +647,13 @@ def _block_from_lines(index: int, lines: list, page_width: float) -> TextBlock |
     )
 
 
+def _kept_text(index: int, lines: list, text: str, reason: str):
+    from movie_slide_notes.pdf_translate.models import KeptText
+
+    x0, y0, x1, y1 = _bbox(lines)
+    return KeptText(index, x0, y0, x1, y1, text, reason)
+
+
 def _bbox(lines: list) -> tuple[float, float, float, float]:
     return (
         min(line.x0 for line in lines),
@@ -649,11 +663,45 @@ def _bbox(lines: list) -> tuple[float, float, float, float]:
     )
 
 
-def merge_row_fragments(boxes: list[list]) -> list[list]:
+def column_gutters(boxes: list[list], page_width: float) -> list[tuple[float, float]]:
+    """Vertical bands between text columns, which hardly any line crosses.
+
+    A caption or title may span the columns; the band is still far emptier
+    than the columns on either side.
+    """
+    width = max(1, int(page_width))
+    coverage = [0] * width
+    for lines in boxes:
+        for line in lines:
+            for x in range(max(0, int(line.x0)), min(width, int(line.x1) + 1)):
+                coverage[x] += 1
+    filled = sorted(count for count in coverage if count)
+    if not filled:
+        return []
+    typical = filled[len(filled) // 2]
+    gutters: list[tuple[float, float]] = []
+    start = None
+    for x in range(int(width * 0.2), int(width * 0.8)):
+        empty = coverage[x] <= 0.15 * typical
+        if empty and start is None:
+            start = x
+        elif not empty and start is not None:
+            if x - start >= 4:
+                gutters.append((start, x))
+            start = None
+    return gutters
+
+
+def _crosses(gutters, left: float, right: float) -> bool:
+    return any(left <= start and end <= right for start, end in gutters)
+
+
+def merge_row_fragments(boxes: list[list], gutters=()) -> list[list]:
     """Join a one-row box to the box whose row it continues on the left or right.
 
     pdfminer sometimes cuts a line of a paragraph into separate boxes at a
     superscript or a wide space ("(xi: x-coordinate of any ... diagram, yi:").
+    Pieces are never joined across a column gutter.
     """
     merged = [list(lines) for lines in boxes]
     changed = True
@@ -672,6 +720,9 @@ def merge_row_fragments(boxes: list[list]) -> list[list]:
                     if overlap < 0.5 * min(py1 - py0, line.y1 - line.y0):
                         continue
                     gap = max(px0 - line.x1, line.x0 - px1)
+                    between = (line.x1, px0) if px0 >= line.x1 else (px1, line.x0)
+                    if _crosses(gutters, *between):
+                        continue
                     if gap <= 2 * size and 0.7 <= size / max(_row_size([line]), 1e-6) <= 1.4:
                         other.extend(piece)
                         del merged[i]
@@ -719,7 +770,7 @@ def merge_contained(boxes: list[list]) -> list[list]:
 
 
 def extract_text_pages(
-    pdf_bytes: bytes, page_indexes: list[int]
+    pdf_bytes: bytes, page_indexes: list[int], kept: dict | None = None
 ) -> dict[int, tuple[list[TextBlock], int, float]]:
     """Text blocks per page, with the page's character count and image coverage.
 
@@ -774,19 +825,29 @@ def extract_text_pages(
                     walk(child, inside_figure)
 
         boxes: list[list] = []
+        formula_rows: list = []
+        page_kept: list = []
         for element in layout:
             walk(element)
         # Rejoin pieces pdfminer cut off a paragraph, then set formulas and
         # headings apart: formulas stay in the original, prose is translated.
-        boxes = merge_row_fragments(merge_contained(boxes))
+        boxes = merge_row_fragments(merge_contained(boxes), column_gutters(boxes, page_width))
         pieces = [
-            part for lines in boxes for group in split_math(lines) for part in split_heading(group)
+            part
+            for lines in boxes
+            for group in split_math(lines, formula_rows)
+            for part in split_heading(group)
         ]
         for lines in merge_orphans(merge_contained(pieces)):
             for group in split_by_size(lines):
-                block = _block_from_lines(index, group, page_width)
+                block = _block_from_lines(index, group, page_width, page_kept)
                 if block is not None:
                     blocks.append(block)
+        for row, reason in formula_rows:
+            text = "".join(item.get_text() for item in row_items(row)).strip()
+            page_kept.append(_kept_text(index, row, text, reason))
+        if kept is not None:
+            kept[index] = page_kept
         result[index] = (blocks, char_count, min(1.0, image_area / page_area))
     return result
 

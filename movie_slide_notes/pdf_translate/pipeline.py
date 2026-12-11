@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import Event, Lock
 
-from movie_slide_notes.pdf_translate import edits, layout, ocr
+from movie_slide_notes.pdf_translate import edits, layout, ocr, quality
 from movie_slide_notes.pdf_translate.engines import Engine, TranslationError
 from movie_slide_notes.pdf_translate.languages import already_in_target, language
 from movie_slide_notes.pdf_translate.markup import strip_tags
@@ -22,6 +22,7 @@ from movie_slide_notes.pdf_translate.models import (
     PdfTranslationResult,
     TextBlock,
 )
+from movie_slide_notes.pdf_translate.protect import _MARKER as TERM_MARKER
 from movie_slide_notes.pdf_translate.protect import protect, restore
 
 BATCH_CHARS = 3500
@@ -206,9 +207,12 @@ def translate_pdf(
     say(f"{source.name}: {len(indexes)}ページを翻訳します")
 
     # 1. Text layer, then OCR where the page has no usable text.
+    kept: dict = {}
     text_pages = (
-        {} if options.ocr_mode == "always" else layout.extract_text_pages(normalized, indexes)
+        {} if options.ocr_mode == "always" else layout.extract_text_pages(normalized, indexes, kept)
     )
+    for page in pages:
+        page.kept = kept.get(page.index, [])
     check_cancel()
     background_colors: dict[int, list[tuple[tuple, tuple]]] = {}
     ocr_pages = 0
@@ -272,7 +276,8 @@ def translate_pdf(
         for block in all_blocks:
             hit = cache.get(cache.key(engine_key, style_key, block.text))
             # Answers saved before the misalignment check may belong to another item.
-            if hit and not misaligned([block.text], [hit]):
+            looks_wrong = hit and quality.answer_problem(block.text, hit, options.target_lang)
+            if hit and not misaligned([block.text], [hit]) and not looks_wrong:
                 block.translated = hit
                 cached += 1
             else:
@@ -287,7 +292,7 @@ def translate_pdf(
         done = 0
         report("translate", 0.3, f"翻訳しています（0/{len(batches)}）")
 
-        def run(batch: list[TextBlock]) -> list[str]:
+        def run(batch: list[TextBlock]) -> list[tuple[str, str]]:
             check_cancel()
             if not engine.protect_terms:
                 texts, saved = [block.text for block in batch], [[] for _ in batch]
@@ -318,7 +323,29 @@ def translate_pdf(
                         check_cancel()
                         answer = " ".join(part.strip() for part in ask(pieces))
                 results[position] = answer
-            return [restore(text, tokens) for text, tokens in zip(results, saved, strict=True)]
+            # The check: an answer still untranslated, cut short or garbled is
+            # asked again, then sentence by sentence; what stays wrong is reported.
+            warnings = []
+            for position, text in enumerate(texts):
+                problem = quality.answer_problem(text, results[position], options.target_lang)
+                if problem:
+                    check_cancel()
+                    answer = ask([text])[0]
+                    if quality.answer_problem(text, answer, options.target_lang):
+                        pieces = sentence_chunks(text)
+                        if len(pieces) > 1:
+                            check_cancel()
+                            answer = " ".join(part.strip() for part in ask(pieces))
+                    problem = quality.answer_problem(text, answer, options.target_lang)
+                    results[position] = answer
+                lost = len(
+                    set(TERM_MARKER.findall(text)) - set(TERM_MARKER.findall(results[position]))
+                )
+                warnings.append(problem or ("terms_moved" if lost else ""))
+            return [
+                (restore(text, tokens), warning)
+                for text, tokens, warning in zip(results, saved, warnings, strict=True)
+            ]
 
         with ThreadPoolExecutor(
             max_workers=max(1, min(PARALLEL_REQUESTS, engine.parallel))
@@ -328,12 +355,15 @@ def translate_pdf(
                 for future in as_completed(futures):
                     batch = futures[future]
                     results = future.result()
-                    for block, text in zip(batch, results, strict=True):
+                    for block, (text, warning) in zip(batch, results, strict=True):
                         block.translated = text
+                        block.warning = warning
+                    # Answers that still look wrong are not kept, so the next run asks again.
                     cache.put_many(
                         [
                             (cache.key(engine_key, style_key, block.text), block.translated)
                             for block in batch
+                            if not block.warning
                         ]
                     )
                     done += 1
@@ -368,6 +398,12 @@ def translate_pdf(
             logging.getLogger("lectavo").exception("Could not keep the edit data")
     report("done", 1.0, "完了しました")
     say("翻訳PDFを保存しました")
+    # The check after writing: what still looks wrong, page by page.
+    issues = quality.review(pages, language(options.target_lang).script)
+    if issues:
+        say(f"チェック: {len(issues)}件の注意点があります")
+    else:
+        say("チェック: 問題は見つかりませんでした")
     return PdfTranslationResult(
         source=source,
         japanese_pdf=japanese,
@@ -376,6 +412,7 @@ def translate_pdf(
         ocr_pages=ocr_pages,
         translated_blocks=len(all_blocks),
         cached_blocks=cached,
+        issues=issues,
     )
 
 

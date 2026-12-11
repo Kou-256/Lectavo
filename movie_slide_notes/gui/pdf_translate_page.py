@@ -956,6 +956,24 @@ class PdfTranslatePage(QWidget):
         self.done_detail = _label("", "SecondaryText", wrap=True)
         layout.addWidget(self.done_detail)
 
+        # The check after translating: nothing found, or what to look at, page by page.
+        self.check_panel = QFrame()
+        self.check_panel.setObjectName("SoftPanel")
+        check_layout = QVBoxLayout(self.check_panel)
+        check_layout.setContentsMargins(14, 12, 14, 12)
+        check_layout.setSpacing(6)
+        check_head = QHBoxLayout()
+        check_head.setSpacing(10)
+        self.check_icon = QLabel()
+        self.check_title = _label("", "SectionTitle", wrap=True)
+        check_head.addWidget(self.check_icon, 0, Qt.AlignTop)
+        check_head.addWidget(self.check_title, 1)
+        check_layout.addLayout(check_head)
+        self.check_rows = QVBoxLayout()
+        self.check_rows.setSpacing(2)
+        check_layout.addLayout(self.check_rows)
+        layout.addWidget(self.check_panel)
+
         previews = QHBoxLayout()
         previews.setSpacing(12)
         self.before_pane = PreviewPane("翻訳前")
@@ -1590,6 +1608,46 @@ class PdfTranslatePage(QWidget):
         self._populate_files(result)
         self._show_preview(0)
         self.edit_button.setVisible(self._edit_document() is not None)
+        self._show_check(result)
+
+    def _show_check(self, result: PdfTranslationResult) -> None:
+        """List what the check after translating found, one row per page and kind."""
+        while self.check_rows.count():
+            item = self.check_rows.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        issues = result.issues
+        if not issues:
+            self.check_icon.setPixmap(svg_pixmap("status-ok", 20))
+            self.check_title.setText(
+                tr("翻訳のチェック: 訳し漏れ・文字の重なり・はみ出しは見つかりませんでした")
+            )
+            return
+        self.check_icon.setPixmap(svg_pixmap("status-warning", 20))
+        self.check_title.setText(
+            tr("翻訳のチェック: {count}か所を確認してください").format(count=len(issues))
+        )
+        grouped: dict[tuple[int, str], int] = {}
+        for issue in issues:
+            key = (issue.page, issue.message)
+            grouped[key] = grouped.get(key, 0) + 1
+        for (page, message), count in sorted(grouped.items()):
+            row = QHBoxLayout()
+            row.setSpacing(10)
+            where = tr("{page}ページ").format(page=page + 1)
+            text = f"{where}  {tr(message)}"
+            if count > 1:
+                text += "  " + tr("（{count}か所）").format(count=count)
+            label = _label(text, "SecondaryText", wrap=True)
+            show = QPushButton(tr("比較で見る"))
+            show.setObjectName("LinkButton")
+            show.clicked.connect(lambda _checked=False, p=page: self.open_compare(p))
+            row.addWidget(label, 1)
+            row.addWidget(show)
+            holder = QWidget()
+            holder.setLayout(row)
+            row.setContentsMargins(30, 0, 0, 0)
+            self.check_rows.addWidget(holder)
 
     def _failed(self, message: str) -> None:
         self._stop_thread()
@@ -1663,7 +1721,7 @@ class PdfTranslatePage(QWidget):
         except OSError as exc:
             QMessageBox.warning(self, tr("PDF翻訳"), tr("保存できませんでした。") + f"\n\n{exc}")
 
-    def open_compare(self) -> None:
+    def open_compare(self, page: int | None = None) -> None:
         from movie_slide_notes.gui.compare_viewer import CompareViewer, PdfSide
 
         result = self.result
@@ -1676,7 +1734,10 @@ class PdfTranslatePage(QWidget):
         else:
             after = PdfSide(result.bilingual_pdf, 0, "right")
         try:
-            viewer = CompareViewer(before, after, result.pages, self.preview_index, parent=self)
+            start = self.preview_index if page is None else page
+            viewer = CompareViewer(
+                before, after, result.pages, start, parent=self, issues=result.issues
+            )
         except Exception as exc:
             QMessageBox.warning(self, tr("PDF翻訳"), tr("PDFを開けませんでした。") + f"\n\n{exc}")
             return

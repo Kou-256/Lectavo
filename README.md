@@ -12,7 +12,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-0b1012" /></a>
 </p>
 
-<p align="center"><a href="https://github.com/Kou-256/Lectavo/releases/latest/download/Lectavo-setup-0.5.6-x64.exe"><strong>⬇ Windows版をダウンロード（0.5.6）</strong></a> ・ <a href="https://lectavo.vercel.app">公式サイト</a> ・ 日本語 ・ <a href="README.en.md">English</a></p>
+<p align="center"><a href="https://github.com/Kou-256/Lectavo/releases/latest/download/Lectavo-setup-0.5.7-x64.exe"><strong>⬇ Windows版をダウンロード（0.5.7）</strong></a> ・ <a href="https://lectavo.vercel.app">公式サイト</a> ・ 日本語 ・ <a href="README.en.md">English</a></p>
 
 ![Lectavoのホーム画面](docs/images/lectavo-home.png)
 
@@ -73,7 +73,7 @@ PDFの文字だけを訳して、元のページに書き戻します。レイ�
 
 ## ダウンロード
 
-一般ユーザーは[最新のGitHub Release](https://github.com/Kou-256/Lectavo/releases/latest)から`Lectavo-setup-0.5.6-x64.exe`を取得してください。インストール後の利用にPython、pip、Git、仮想環境、外部`ffmpeg.exe`は不要です。
+一般ユーザーは[最新のGitHub Release](https://github.com/Kou-256/Lectavo/releases/latest)から`Lectavo-setup-0.5.7-x64.exe`を取得してください。インストール後の利用にPython、pip、Git、仮想環境、外部`ffmpeg.exe`は不要です。
 
 - 対応: Windows 10 / 11 x64
 - 初期UI言語: 日本語
@@ -82,7 +82,7 @@ PDFの文字だけを訳して、元のページに書き戻します。レイ�
 - GPU: 任意。CPUのみでも利用可能
 - デスクトップショートカット・スタートメニュー: 既定で作成（更新時も毎回チェックがオンで表示されます）
 
-現在の`0.5.6`配布物は自己署名です（発行元「Lectavo / Kou Hashizume」）。信頼された認証局の証明書ではないため、Windows SmartScreenや「発行元を確認できません」の警告が表示される場合があります。ダウンロード後はReleaseに掲載されたSHA-256と照合してください。
+現在の`0.5.7`配布物は自己署名です（発行元「Lectavo / Kou Hashizume」）。信頼された認証局の証明書ではないため、Windows SmartScreenや「発行元を確認できません」の警告が表示される場合があります。ダウンロード後はReleaseに掲載されたSHA-256と照合してください。
 
 ## 使い方
 
@@ -100,7 +100,7 @@ PDFの文字だけを訳して、元のページに書き戻します。レイ�
 
 ![音声ファイルの文字起こし](docs/images/lectavo-audio.png)
 
-1. `Lectavo-setup-0.5.6-x64.exe`を実行します。
+1. `Lectavo-setup-0.5.7-x64.exe`を実行します。
 2. デスクトップまたはスタートメニューからLectavoを起動します。
 3. 「動画を選択」、フォルダ選択、またはドラッグ＆ドロップで動画を追加します。
 4. 「まとめて出力」または「動画ごとに出力」を選びます。
@@ -243,14 +243,20 @@ release/
 
 ## 更新履歴
 
+### 0.5.7 の改善
+
+- **翻訳のチェック**: 翻訳するたびに、訳し漏れ・訳文の抜け・文字化け、訳文のはみ出しや重なり、訳文の下に隠れた数式、参考文献と判断して訳さなかった本文を自動で確認します。おかしい訳文はその場で訳し直し、残った注意点は完了画面にページごとに表示します。「比較で見る」で、その場所を囲んで表示します。
+- **PDF翻訳**: 0.5.6で、2段組みの左右の段がつながり、段落が参考文献と判断されて訳されないことがある問題を修正しました。
+- 配布ファイル名は `Lectavo-setup-0.5.7-x64.exe` です。
+
+<details>
+<summary>以前のバージョン</summary>
+
 ### 0.5.6 の改善
 
 - **PDF翻訳の数式**: 数式用フォントの記号（「¼」「ð」「Þ」など）で書かれた数式や、式番号付きの数式を、細切れになっていても原文のまま残すようにしました。
 - **PDF翻訳の空欄**: 上付きの指数（10⁻⁷など）を含む段落が途中で分断され、訳文の間に空欄ができる問題を修正しました。文中の式は文章と一緒に訳し、指数は上付き文字のまま残します。
 - 配布ファイル名は `Lectavo-setup-0.5.6-x64.exe` です。
-
-<details>
-<summary>以前のバージョン</summary>
 
 ### 0.5.5 の改善
 
