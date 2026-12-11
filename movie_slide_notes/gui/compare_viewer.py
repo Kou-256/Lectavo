@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
@@ -255,12 +255,14 @@ class _PageSource:
 
 
 class _PageLabel(QLabel):
-    """A rendered page that paints the selected text over it."""
+    """A rendered page that paints the selected text, and places the check flagged."""
 
     def __init__(self):
         super().__init__()
         self.page_size = (1.0, 1.0)
         self.highlights: list[tuple[float, float, float, float]] = []
+        # (left, top, right, bottom) in points: places the check after translating flagged.
+        self.marks: list[tuple[float, float, float, float]] = []
         self.setCursor(Qt.IBeamCursor)
 
     def scale(self) -> float:
@@ -268,12 +270,28 @@ class _PageLabel(QLabel):
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
-        if not self.highlights:
+        if not self.highlights and not self.marks:
             return
         painter = QPainter(self)
+        scale = self.scale()
+        if self.marks:
+            pen = QPen(QColor("#e8890c"), 2, Qt.DashLine)
+            painter.setPen(pen)
+            fill = QColor("#f4b94e")
+            fill.setAlpha(40)
+            painter.setBrush(fill)
+            for left, top, right, bottom in self.marks:
+                painter.drawRect(
+                    QRectF(
+                        left * scale - 3,
+                        top * scale - 3,
+                        (right - left) * scale + 6,
+                        (bottom - top) * scale + 6,
+                    )
+                )
+            painter.setPen(Qt.NoPen)
         color = QColor(self.palette().highlight().color())
         color.setAlpha(90)
-        scale = self.scale()
         for left, top, right, bottom in self.highlights:
             painter.fillRect(
                 QRectF(left * scale, top * scale, (right - left) * scale, (bottom - top) * scale),
@@ -377,6 +395,7 @@ class CompareViewer(QDialog):
         start_index: int = 0,
         captions: tuple[str, str] = ("翻訳前", "翻訳後"),
         parent: QWidget | None = None,
+        issues: list | None = None,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("翻訳前と翻訳後を比較"))
@@ -405,6 +424,7 @@ class CompareViewer(QDialog):
         self.splitter = QSplitter(Qt.Horizontal)
         self.splitter.setChildrenCollapsible(False)
         self.panes = [_Pane(tr(captions[0]), self.pages), _Pane(tr(captions[1]), self.pages)]
+        self.show_issues(issues or [])
         for pane in self.panes:
             self.splitter.addWidget(pane)
             pane.scroll.viewport().installEventFilter(self)
@@ -921,6 +941,20 @@ class CompareViewer(QDialog):
         select_all.setShortcut(QKeySequence.SelectAll)
         select_all.triggered.connect(lambda: self.select_all(where[0]))
         menu.exec(label.mapToGlobal(point))
+
+    def show_issues(self, issues: list) -> None:
+        """Outline on the translated side each place the check after translating flagged."""
+        for label in self.panes[1].pages:
+            label.marks = []
+        for issue in issues:
+            if not 0 <= issue.page < self.pages:
+                continue
+            label = self.panes[1].pages[issue.page]
+            height = self.sizes[1][issue.page][1]
+            x0, y0, x1, y1 = issue.rect
+            label.marks.append((x0, height - y1, x1, height - y0))
+            label.setToolTip("\n".join(filter(None, [label.toolTip(), tr(issue.message)])))
+            label.update()
 
     # editing ------------------------------------------------------------------
 

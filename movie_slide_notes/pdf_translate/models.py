@@ -40,6 +40,8 @@ class TextBlock:
     color: tuple[float, float, float] = (0.0, 0.0, 0.0)
     centered: bool = False
     source: str = "text"  # "text" or "ocr"
+    # Set while translating when an answer looked wrong even after asking again.
+    warning: str = ""
     translated: str = ""
 
     @property
@@ -52,12 +54,36 @@ class TextBlock:
 
 
 @dataclass
+class KeptText:
+    """Text left in the original on purpose, and why."""
+
+    page_index: int
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    text: str
+    reason: str  # "formula", "label", "reference" or "not_prose"
+
+
+@dataclass
+class QualityIssue:
+    """Something the check after translating found on a page of the output."""
+
+    page: int  # position of the page in the translated PDF, from 0
+    kind: str
+    message: str
+    rect: tuple[float, float, float, float]  # x0, y0, x1, y1 in points, origin bottom-left
+
+
+@dataclass
 class PageInfo:
     index: int
     width: float
     height: float
     ocr: bool = False
     blocks: list[TextBlock] = field(default_factory=list)
+    kept: list[KeptText] = field(default_factory=list)
 
 
 @dataclass
@@ -81,3 +107,4 @@ class PdfTranslationResult:
     ocr_pages: int
     translated_blocks: int
     cached_blocks: int
+    issues: list[QualityIssue] = field(default_factory=list)

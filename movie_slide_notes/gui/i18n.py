@@ -17,6 +17,19 @@ _current_language = DEFAULT_UI_LANGUAGE
 
 
 ENGLISH: dict[str, str] = {
+    "翻訳のチェック: 訳し漏れ・文字の重なり・はみ出しは見つかりませんでした": "Check: no untranslated text, overlaps or overflowing text found",
+    "翻訳のチェック: {count}か所を確認してください": "Check: {count} places to look at",
+    "（{count}か所）": "({count} places)",
+    "比較で見る": "Show in comparison",
+    "翻訳されていない段落があります": "A paragraph was not translated",
+    "訳文が原文より大幅に短く、一部が抜けている可能性があります": "The translation is much shorter than the original; part of it may be missing",
+    "訳文に文字化けした記号が含まれています": "The translation contains garbled symbols",
+    "化学式などが訳文の中に入らず、段落の最後にまとめて置かれています": "Formulas or terms were not placed in the translation and were added at the end",
+    "訳文が枠に収まりきらず、はみ出しています": "The translation does not fit its box and runs over",
+    "訳文を枠に収めるため、文字がかなり小さくなっています": "The text was made much smaller to fit its box",
+    "訳文の枠が重なっています": "Translated boxes overlap",
+    "訳文の下に、原文のまま残す数式や記号が隠れています": "A formula or symbol meant to stay is hidden under a translation",
+    "参考文献と判断して訳さなかった文章があります（本文の可能性があります）": "Text taken for references was left untranslated (it may be body text)",
     "再生": "Play",
     "一時停止": "Pause",
     "再生位置": "Playback position",
