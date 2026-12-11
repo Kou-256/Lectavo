@@ -226,17 +226,22 @@ def _line_size(line) -> float:
 
 
 def split_by_size(lines: list) -> list[list]:
-    """Split a text box where the font size jumps, e.g. a title above its subtitle."""
+    """Split a text box where the font size jumps, e.g. a title above its subtitle.
+
+    Sizes are compared row by row, so a superscript cut into its own line
+    ("−4,") does not count as a jump.
+    """
     groups: list[list] = []
     previous = None
-    for line in lines:
-        size = _line_size(line)
+    for row in rows_of(lines):
+        sizes = [_line_size(line) for line in row if _line_size(line)]
+        size = max(sizes) if sizes else 0.0
         if groups and previous and size and not (0.8 <= size / previous <= 1.25):
-            groups.append([line])
+            groups.append(list(row))
         elif groups:
-            groups[-1].append(line)
+            groups[-1].extend(row)
         else:
-            groups.append([line])
+            groups.append(list(row))
         previous = size or previous
     return groups
 
@@ -291,19 +296,112 @@ def is_label_line(line) -> bool:
     return bool(re.search(r"\d", text)) and not re.search(r"[^\W\d_]", text)
 
 
-def split_math(lines: list) -> list[list]:
-    """Split a text box around formula and number-only lines, which stay as they are.
+# Math fonts with their own encoding read as these characters ("¼" for "=",
+# "ð"/"Þ" for brackets, "þ" for "+"), or as a run of ligatures for a root's bar.
+_GARBLED_MATH = set("¼ðÞþÀ")
+_GARBLED_RUN = re.compile(r"([ﬀﬁﬂﬃﬄ])\1\1|\(cid:\d+\)")
+_TRAILING_NUMBER = re.compile(r"\(\s*\d{1,3}\s*[a-z]?\s*\)\s*$")
+# A row narrower than this share of its box stands apart from the prose around it.
+DISPLAYED_WIDTH = 0.8
 
-    A number-only line is usually tick labels that pdfminer grouped with an
+
+def rows_of(lines: list) -> list[list]:
+    """Group a box's lines into visual rows, top to bottom, pieces left to right.
+
+    pdfminer cuts a line where a superscript or subscript breaks the baseline
+    ("10" and "−7, Tb(NO3)3 …" become separate lines); they belong to one row.
+    """
+    rows: list[list] = []
+    for line in sorted(lines, key=lambda item: -(item.y0 + item.y1) / 2):
+        height = max(1e-6, line.y1 - line.y0)
+        best, best_share = None, 0.0
+        for row in rows:
+            top = max(item.y1 for item in row)
+            bottom = min(item.y0 for item in row)
+            overlap = min(top, line.y1) - max(bottom, line.y0)
+            share = overlap / max(1e-6, min(height, top - bottom))
+            if share > best_share:
+                best, best_share = row, share
+        if best is not None and best_share >= 0.3:
+            best.append(line)
+        else:
+            rows.append([line])
+    rows.sort(key=lambda row: -max(item.y1 for item in row))
+    for row in rows:
+        row.sort(key=lambda item: item.x0)
+    return rows
+
+
+def row_items(row: list) -> list:
+    return [item for line in row for item in line]
+
+
+def _row_size(row: list) -> float:
+    sizes = [c.size for line in row for c in line if hasattr(c, "size") and c.size > 0]
+    return median(sizes) if sizes else 10.0
+
+
+def _is_garbled_math(row: list) -> bool:
+    """Characters of a math font read through its own encoding (see _GARBLED_MATH)."""
+    text = "".join(item.get_text() for item in row_items(row))
+    return bool(_GARBLED_RUN.search(text)) or any(char in _GARBLED_MATH for char in text)
+
+
+def _is_numbered_equation(row: list) -> bool:
+    """A row ending in an equation number set well apart: "... = x² + y²   (1)"."""
+    from pdfminer.layout import LTChar
+
+    chars = sorted(
+        (c for line in row for c in line if isinstance(c, LTChar) and c.get_text().strip()),
+        key=lambda c: c.x0,
+    )
+    text = "".join(c.get_text() for c in chars)
+    match = _TRAILING_NUMBER.search(text)
+    if not match or match.start() == 0:
+        return False
+    number_start = len(text[: match.start()].rstrip())
+    gap = chars[number_start].x0 - chars[number_start - 1].x1
+    return gap > 1.5 * _row_size(row)
+
+
+def is_formula_row(row: list, box_width: float, single: bool) -> bool:
+    """True for a row of a displayed formula, which is left as it is.
+
+    Formulas inside a sentence (Eu = 2.9 × 10⁻⁵ in running text) stay with
+    the sentence: only a row set on its own, numbered, or written in a math
+    font's own encoding counts.
+    """
+    items = row_items(row)
+    text = "".join(item.get_text() for item in items).strip()
+    if _EQUATION_NUMBER.match(text) or _is_numbered_equation(row):
+        return True
+    if _is_garbled_math(row):
+        return True
+    width = max(line.x1 for line in row) - min(line.x0 for line in row)
+    displayed = single or width < DISPLAYED_WIDTH * box_width
+    return displayed and is_math_line(items)
+
+
+def split_math(lines: list) -> list[list]:
+    """Split a text box around formula and number-only rows, which stay as they are.
+
+    A number-only row is usually tick labels that pdfminer grouped with an
     axis title below them; translated together, the numbers end up in the title.
     """
+    rows = rows_of(lines)
+    box_width = max(line.x1 for line in lines) - min(line.x0 for line in lines)
     groups: list[list] = [[]]
-    for line in lines:
-        if is_math_line(line) or is_label_line(line):
+    for position, row in enumerate(rows):
+        # Tick labels sit above or below an axis title, never inside a paragraph.
+        edge = position in (0, len(rows) - 1)
+        keep = is_formula_row(row, box_width, len(rows) == 1) or (
+            edge and all(is_label_line(line) for line in row)
+        )
+        if keep:
             if groups[-1]:
                 groups.append([])
         else:
-            groups[-1].append(line)
+            groups[-1].extend(row)
     return [group for group in groups if group]
 
 
@@ -506,8 +604,8 @@ def line_markup(line) -> str:
 
 
 def reading_order(lines: list) -> list:
-    """Top to bottom; pieces of one line (pdfminer splits some) left to right."""
-    return sorted(lines, key=lambda line: (-round((line.y0 + line.y1) / 2 / 3), line.x0))
+    """Top to bottom; pieces of one row (pdfminer splits some) left to right."""
+    return [line for row in rows_of(lines) for line in row]
 
 
 def _block_from_lines(index: int, lines: list, page_width: float) -> TextBlock | None:
@@ -516,7 +614,9 @@ def _block_from_lines(index: int, lines: list, page_width: float) -> TextBlock |
     chars = [c for line in lines for c in line if isinstance(c, LTChar)]
     if not chars:
         return None
-    text = join_lines([line_markup(line) for line in reading_order(lines)])
+    # Each visual row is read as one line, so a superscript cut off by pdfminer
+    # (10 and −7) is set back as 10<sup>−7</sup>.
+    text = join_lines([line_markup(row_items(row)) for row in rows_of(lines)])
     plain = strip_tags(text)
     if not should_translate(plain) or looks_like_reference(plain):
         return None
@@ -547,6 +647,41 @@ def _bbox(lines: list) -> tuple[float, float, float, float]:
         max(line.x1 for line in lines),
         max(line.y1 for line in lines),
     )
+
+
+def merge_row_fragments(boxes: list[list]) -> list[list]:
+    """Join a one-row box to the box whose row it continues on the left or right.
+
+    pdfminer sometimes cuts a line of a paragraph into separate boxes at a
+    superscript or a wide space ("(xi: x-coordinate of any ... diagram, yi:").
+    """
+    merged = [list(lines) for lines in boxes]
+    changed = True
+    while changed:
+        changed = False
+        for i, piece in enumerate(merged):
+            if len(rows_of(piece)) != 1:
+                continue
+            px0, py0, px1, py1 = _bbox(piece)
+            size = _row_size(piece)
+            for j, other in enumerate(merged):
+                if i == j:
+                    continue
+                for line in other:
+                    overlap = min(py1, line.y1) - max(py0, line.y0)
+                    if overlap < 0.5 * min(py1 - py0, line.y1 - line.y0):
+                        continue
+                    gap = max(px0 - line.x1, line.x0 - px1)
+                    if gap <= 2 * size and 0.7 <= size / max(_row_size([line]), 1e-6) <= 1.4:
+                        other.extend(piece)
+                        del merged[i]
+                        changed = True
+                        break
+                if changed:
+                    break
+            if changed:
+                break
+    return merged
 
 
 def merge_contained(boxes: list[list]) -> list[list]:
@@ -632,9 +767,7 @@ def extract_text_pages(
             if isinstance(item, LTTextBox) and not inside_figure:
                 lines = [line for line in item if any(isinstance(c, LTChar) for c in line)]
                 char_count += sum(1 for line in lines for c in line if isinstance(c, LTChar))
-                # Formulas stay in the original; the prose around them is translated.
-                for group in split_math(lines):
-                    boxes.extend(split_heading(group))
+                boxes.append(lines)
                 return
             if hasattr(item, "__iter__"):
                 for child in item:
@@ -643,7 +776,13 @@ def extract_text_pages(
         boxes: list[list] = []
         for element in layout:
             walk(element)
-        for lines in merge_orphans(merge_contained(boxes)):
+        # Rejoin pieces pdfminer cut off a paragraph, then set formulas and
+        # headings apart: formulas stay in the original, prose is translated.
+        boxes = merge_row_fragments(merge_contained(boxes))
+        pieces = [
+            part for lines in boxes for group in split_math(lines) for part in split_heading(group)
+        ]
+        for lines in merge_orphans(merge_contained(pieces)):
             for group in split_by_size(lines):
                 block = _block_from_lines(index, group, page_width)
                 if block is not None:
