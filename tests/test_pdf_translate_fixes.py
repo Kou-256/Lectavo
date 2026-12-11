@@ -673,3 +673,60 @@ class FigureLabelAndInkTests(unittest.TestCase):
         extend_to_ink(image, 1.0, 200, block, (1.0, 1.0, 1.0))
         self.assertGreaterEqual(block.x1, 110)
         self.assertLess(block.x1, 180)
+
+
+def make_exponent_paper(path: Path) -> None:
+    """Prose with raised exponents, a numbered equation, and a symbol-font formula."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen.canvas import Canvas
+
+    width, height = A4
+    canvas = Canvas(str(path), pagesize=A4)
+    y = height - 100
+
+    def run(x, text, size=10, rise=0.0):
+        canvas.setFont("Times-Roman", size)
+        canvas.drawString(x, y + rise, text)
+        return x + canvas.stringWidth(text, "Times-Roman", size)
+
+    run(60, "The Bayesian optimization yielded an optimized amount of the three salts,")
+    y -= 13
+    x = run(60, "Eu = 9.90 × 10")
+    x = run(x, "−7", 6.5, 4)
+    x = run(x, ", Tb = 1.96 × 10")
+    x = run(x, "−4", 6.5, 4)
+    run(x, ", and Gd = 3.75 × 10 mmol for each metal salt in")
+    y -= 13
+    run(60, "every one of the ten synthetic conditions that were examined afterwards.")
+    y -= 40
+    canvas.setFont("Times-Italic", 11)
+    canvas.drawString(150, y, "D = (x - 0.333) + (y - 0.333)")
+    canvas.setFont("Times-Roman", 10)
+    canvas.drawString(480, y, "(1)")
+    y -= 40
+    canvas.setFont("Times-Roman", 10)
+    canvas.drawString(150, y, "Distance \u00bc \u00f0xi \u00c0 0:333\u00de")
+    canvas.showPage()
+    canvas.save()
+
+
+class FormulaStructureTests(unittest.TestCase):
+    def _texts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "exponents.pdf"
+            make_exponent_paper(source)
+            blocks, _chars, _coverage = extract_text_pages(normalize_pdf(source), [0])[0]
+        return [block.text for block in blocks]
+
+    def test_a_paragraph_with_raised_exponents_stays_one_block(self) -> None:
+        texts = self._texts()
+        paragraph = [text for text in texts if text.startswith("The Bayesian")]
+        self.assertEqual(len(paragraph), 1, texts)
+        self.assertRegex(paragraph[0], r"10<sup>[-−]7</sup>")
+        self.assertRegex(paragraph[0], r"10<sup>[-−]4</sup>")
+        self.assertIn("examined afterwards", paragraph[0])
+
+    def test_numbered_and_garbled_formulas_are_left_as_they_are(self) -> None:
+        texts = self._texts()
+        self.assertFalse(any("0.333" in text for text in texts), texts)
+        self.assertFalse(any("Distance" in text for text in texts), texts)
