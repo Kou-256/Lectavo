@@ -17,6 +17,9 @@ _current_language = DEFAULT_UI_LANGUAGE
 
 
 ENGLISH: dict[str, str] = {
+    "ダウンロードすると選べます": "Download it to choose it",
+    "クリックするとこのモデルを使います": "Click to use this model",
+    "使用中": "In use",
     "翻訳のチェック: 訳し漏れ・文字の重なり・はみ出しは見つかりませんでした": "Check: no untranslated text, overlaps or overflowing text found",
     "翻訳のチェック: {count}か所を確認してください": "Check: {count} places to look at",
     "（{count}か所）": "({count} places)",

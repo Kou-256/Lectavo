@@ -108,10 +108,15 @@ class EngineSettings:
 
     @property
     def local_model_key(self) -> str:
-        """The chosen model; without a choice, the default or else a model already downloaded."""
-        if self.settings.contains("translate/model_builtin"):
-            return local_llm.model_by_key(self.model("builtin")).key
+        """The model in use: the chosen one, else the default, else any downloaded one.
+
+        A model that is not on this PC is only returned when none is, so a
+        download of another model is never asked for while one can be used.
+        """
         default = local_llm.model_by_key(local_llm.DEFAULT_MODEL_KEY)
+        chosen = str(self.settings.value("translate/model_builtin", "") or "")
+        if chosen:
+            default = local_llm.model_by_key(chosen)
         if local_llm.is_installed(default):
             return default.key
         installed = next((m for m in local_llm.CATALOG if local_llm.is_installed(m)), None)
@@ -137,6 +142,9 @@ class EngineSettings:
         return self.has_key(provider)
 
     def model(self, provider: str) -> str:
+        if provider == "builtin":
+            # The same model the settings page shows as selected.
+            return self.local_model_key
         return str(self.settings.value(f"translate/model_{provider}", DEFAULT_MODELS[provider]))
 
     def base_url(self, provider: str) -> str:

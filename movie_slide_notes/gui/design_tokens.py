@@ -210,6 +210,23 @@ QFrame#SoftPanel {{
     border: 1px solid {colors.separator};
     border-radius: {RADIUS.panel}px;
 }}
+QFrame#ModelRow {{
+    background: {colors.elevated_surface};
+    border: 1px solid {colors.separator};
+    border-radius: {RADIUS.panel}px;
+}}
+QFrame#ModelRow[selected="true"] {{
+    background: {colors.accent_soft};
+    border: 2px solid {colors.accent};
+}}
+QLabel#InUseBadge {{
+    color: {colors.surface};
+    background: {colors.accent};
+    border-radius: 9px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 700;
+}}
 QFrame#ResumeBanner {{
     background: {colors.accent_soft};
     border: 1px solid {colors.accent};
