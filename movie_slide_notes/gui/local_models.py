@@ -7,13 +7,13 @@ from threading import Event
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QProgressBar,
     QPushButton,
-    QRadioButton,
     QVBoxLayout,
     QWidget,
 )
@@ -50,17 +50,23 @@ def format_gb(value: int) -> str:
 
 
 class ModelRow(QFrame):
+    """One model: a check box to use it (one at a time), its facts and its buttons.
+
+    The row in use is tinted and carries a "使用中" badge; clicking anywhere on
+    a downloaded model's row chooses it.
+    """
+
     def __init__(self, model: LocalModel, group: QButtonGroup):
         super().__init__()
         self.model = model
-        self.setObjectName("SoftPanel")
+        self.setObjectName("ModelRow")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 10, 14, 10)
         layout.setSpacing(12)
-        self.radio = QRadioButton()
-        self.radio.setAccessibleName(model.name)
-        group.addButton(self.radio)
-        layout.addWidget(self.radio, 0, Qt.AlignVCenter)
+        self.choice = QCheckBox()
+        self.choice.setAccessibleName(model.name)
+        group.addButton(self.choice)  # exclusive: exactly one model is in use
+        layout.addWidget(self.choice, 0, Qt.AlignVCenter)
 
         text = QVBoxLayout()
         text.setSpacing(2)
@@ -71,7 +77,10 @@ class ModelRow(QFrame):
         badge = QLabel(tr(model.tier))
         badge.setObjectName("Badge")
         title_row.addWidget(name)
+        self.in_use = QLabel(tr("使用中"))
+        self.in_use.setObjectName("InUseBadge")
         title_row.addWidget(badge)
+        title_row.addWidget(self.in_use)
         title_row.addStretch(1)
         text.addLayout(title_row)
         description = QLabel(tr(model.description))
@@ -115,7 +124,27 @@ class ModelRow(QFrame):
         self.download_button.setVisible(not installed and not downloading)
         self.cancel_button.setVisible(downloading)
         self.delete_button.setVisible(installed and not downloading)
-        self.radio.setEnabled(installed)
+        self.choice.setEnabled(installed)
+        hint = (
+            tr("クリックするとこのモデルを使います")
+            if installed
+            else tr("ダウンロードすると選べます")
+        )
+        self.setToolTip(hint)
+        self.setCursor(Qt.PointingHandCursor if installed else Qt.ArrowCursor)
+
+    def set_selected(self, selected: bool) -> None:
+        self.choice.setChecked(selected)
+        self.in_use.setVisible(selected)
+        self.setProperty("selected", selected)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def mouseReleaseEvent(self, event) -> None:
+        inside = self.rect().contains(event.position().toPoint())
+        if event.button() == Qt.LeftButton and inside and self.choice.isEnabled():
+            self.choice.click()
+        super().mouseReleaseEvent(event)
 
     def show_progress(self, done: int, total: int) -> None:
         self.progress.setValue(int(1000 * done / max(1, total)))
@@ -147,7 +176,8 @@ class LocalModelsWidget(QWidget):
             row.download_button.clicked.connect(lambda _=False, m=model: self.download(m))
             row.cancel_button.clicked.connect(self.cancel_download)
             row.delete_button.clicked.connect(lambda _=False, m=model: self.delete(m))
-            row.radio.toggled.connect(lambda checked, m=model: checked and self._select(m))
+            # "clicked" also fires on the model already shown as selected, so it can be kept.
+            row.choice.clicked.connect(lambda _=False, m=model: self._select(m))
             self.rows[model.key] = row
             layout.addWidget(row)
         self.status = QLabel()
@@ -163,11 +193,12 @@ class LocalModelsWidget(QWidget):
     def refresh(self) -> None:
         selected = self.engine_settings.local_model_key
         downloading = self._worker.model.key if self._worker else None
+        # An exclusive group refuses to uncheck its last button (after a delete).
+        self.group.setExclusive(False)
         for key, row in self.rows.items():
             row.refresh(downloading=key == downloading)
-            row.radio.blockSignals(True)
-            row.radio.setChecked(key == selected and local_llm.is_installed(row.model))
-            row.radio.blockSignals(False)
+            row.set_selected(key == selected and local_llm.is_installed(row.model))
+        self.group.setExclusive(True)
         if not local_llm.runtime_available():
             self.status.setText(
                 tr("内蔵のローカルLLMが見つかりません。Lectavoを再インストールしてください。")

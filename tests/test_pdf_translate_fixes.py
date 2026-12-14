@@ -628,9 +628,62 @@ class DefaultModelTests(unittest.TestCase):
             with installed("qwen3-4b-2507", "gemma-4-12b"):
                 self.assertEqual(engine_settings.local_model_key, "gemma-4-12b")
             engine_settings.set_local_model("gemma-4-e4b")
-            with installed("qwen3-4b-2507", "gemma-4-12b"):
+            with installed("qwen3-4b-2507", "gemma-4-e4b", "gemma-4-12b"):
                 self.assertEqual(engine_settings.local_model_key, "gemma-4-e4b")
+            # A chosen model that was deleted gives way to one that is on the PC.
+            with installed("qwen3-4b-2507"):
+                self.assertEqual(engine_settings.local_model_key, "qwen3-4b-2507")
             del settings
+
+    def test_translation_uses_the_model_shown_in_the_settings(self) -> None:
+        from unittest.mock import patch
+
+        from PySide6.QtCore import QSettings, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
+        from movie_slide_notes.gui.local_models import LocalModelsWidget
+        from movie_slide_notes.gui.pdf_translate_page import EngineSettings
+        from movie_slide_notes.pdf_translate import local_llm
+        from movie_slide_notes.pdf_translate.engines import create_engine
+
+        app = QApplication.instance() or QApplication([])
+        present = {"qwen3-4b-2507"}
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(local_llm, "is_installed", side_effect=lambda m: m.key in present),
+            patch.object(local_llm, "runtime_available", return_value=True),
+        ):
+            settings = QSettings(str(Path(folder) / "s.ini"), QSettings.IniFormat)
+            engine_settings = EngineSettings(settings)
+            # Only Qwen3 was downloaded and nothing was chosen: it is what runs.
+            self.assertTrue(engine_settings.ready())
+            self.assertEqual(engine_settings.config().model, "qwen3-4b-2507")
+            self.assertEqual(create_engine(engine_settings.config()).model.key, "qwen3-4b-2507")
+            # Clicking the model already shown as selected keeps it as the choice.
+            widget = LocalModelsWidget(engine_settings)
+            choice = widget.rows["qwen3-4b-2507"].choice
+            self.assertTrue(choice.isChecked())
+            choice.click()
+            present.add("gemma-4-12b")
+            self.assertEqual(engine_settings.config().model, "qwen3-4b-2507")
+            widget.refresh()
+            # Clicking anywhere on a row chooses that model, and only that one.
+            QTest.mouseClick(widget.rows["gemma-4-12b"], Qt.LeftButton)
+            self.assertEqual(engine_settings.config().model, "gemma-4-12b")
+            checked = [key for key, row in widget.rows.items() if row.choice.isChecked()]
+            self.assertEqual(checked, ["gemma-4-12b"])
+            self.assertFalse(widget.rows["gemma-4-12b"].in_use.isHidden())
+            self.assertTrue(widget.rows["qwen3-4b-2507"].in_use.isHidden())
+            # A model that is not downloaded cannot be chosen.
+            QTest.mouseClick(widget.rows["gemma-4-e4b"], Qt.LeftButton)
+            self.assertEqual(engine_settings.config().model, "gemma-4-12b")
+            # With every model gone, nothing is shown as in use.
+            present.clear()
+            widget.refresh()
+            self.assertFalse(any(row.choice.isChecked() for row in widget.rows.values()))
+            app.processEvents()
+            del widget, settings
 
 
 if __name__ == "__main__":
