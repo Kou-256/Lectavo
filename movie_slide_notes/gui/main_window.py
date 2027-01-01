@@ -70,6 +70,7 @@ from movie_slide_notes.gui.i18n import (
 from movie_slide_notes.gui.icons import icon as svg_icon
 from movie_slide_notes.gui.icons import icon_pixmap as svg_pixmap
 from movie_slide_notes.gui.icons import toggle_icon
+from movie_slide_notes.gui.markdown_pdf_page import MarkdownPdfPage
 from movie_slide_notes.gui.media_preview import MediaPreview
 from movie_slide_notes.gui.pdf_translate_page import (
     EngineSettings,
@@ -182,10 +183,12 @@ class MainWindow(QMainWindow):
         self.nav_home = nav_button("ホーム")
         self.nav_process = nav_button("処理")
         self.nav_translate = nav_button("PDF翻訳")
+        self.nav_markdown = nav_button("Markdown→PDF")
         self.nav_history = nav_button("履歴")
         sidebar_layout.addWidget(self.nav_home)
         sidebar_layout.addWidget(self.nav_process)
         sidebar_layout.addWidget(self.nav_translate)
+        sidebar_layout.addWidget(self.nav_markdown)
         sidebar_layout.addWidget(self.nav_history)
         sidebar_layout.addStretch(1)
         sidebar_layout.addWidget(separator())
@@ -195,6 +198,7 @@ class MainWindow(QMainWindow):
             (self.nav_home, "home"),
             (self.nav_process, "processing"),
             (self.nav_translate, "translate"),
+            (self.nav_markdown, "markdown"),
             (self.nav_history, "history"),
             (self.nav_settings, "settings"),
             (self.nav_help, "help"),
@@ -220,6 +224,8 @@ class MainWindow(QMainWindow):
         self._build_home_page()
         self.translate_page = PdfTranslatePage(self.settings, self.engine_settings)
         self.page_stack.addWidget(self.translate_page)
+        self.markdown_page = MarkdownPdfPage(self.settings)
+        self.page_stack.addWidget(self.markdown_page)
         self._build_history_page()
         self._build_settings_page()
         self._build_help_page()
@@ -886,6 +892,7 @@ class MainWindow(QMainWindow):
             (self.nav_home, "home"),
             (self.nav_process, "processing"),
             (self.nav_translate, "translate"),
+            (self.nav_markdown, "markdown"),
             (self.nav_history, "history"),
             (self.nav_settings, "settings"),
             (self.nav_help, "help"),
@@ -895,6 +902,8 @@ class MainWindow(QMainWindow):
         self.task_translate_button.clicked.connect(lambda: self._select_page("translate"))
         self.translate_page.open_settings_requested.connect(self._open_translation_settings)
         self.translate_page.history_entry.connect(self._add_history_entry)
+        self.markdown_page.history_entry.connect(self._add_history_entry)
+        self.markdown_page.translate_requested.connect(self._translate_pdfs)
         self.engine_settings_widget.changed.connect(self.translate_page.refresh_engine)
 
         self.select_video_button.clicked.connect(self.add_files)
@@ -1478,6 +1487,7 @@ class MainWindow(QMainWindow):
             "home": self.home_page,
             "processing": self.processing_page,
             "translate": self.translate_page,
+            "markdown": self.markdown_page,
             "history": self.history_page,
             "settings": self.settings_page,
             "help": self.help_page,
@@ -1487,6 +1497,7 @@ class MainWindow(QMainWindow):
             "home": [self.nav_home],
             "processing": [self.nav_process],
             "translate": [self.nav_translate],
+            "markdown": [self.nav_markdown],
             "history": [self.nav_history],
             "settings": [self.nav_settings],
             "help": [self.nav_help],
@@ -1644,6 +1655,15 @@ class MainWindow(QMainWindow):
         self._refresh_recent()
         self._refresh_history()
         self._save_settings()
+
+    def _translate_pdfs(self, paths: list) -> None:
+        if self.translate_page.busy:
+            QMessageBox.information(
+                self, tr("PDF翻訳"), tr("翻訳の実行中です。終わってから開いてください。")
+            )
+            return
+        self._select_page("translate")
+        self.translate_page.set_sources([Path(path) for path in paths])
 
     def _open_translation_settings(self) -> None:
         self._select_page("settings")
@@ -2231,6 +2251,14 @@ class MainWindow(QMainWindow):
 
     def dropEvent(self, event: QDropEvent) -> None:
         paths = [Path(url.toLocalFile()) for url in event.mimeData().urls() if url.isLocalFile()]
+        documents = [path for path in paths if path.suffix.lower() in (".md", ".markdown")]
+        if documents:
+            # Markdown goes to the PDF converter.
+            self._select_page("markdown")
+            self.markdown_page.set_sources(documents)
+            paths = [path for path in paths if path not in documents]
+            if not paths:
+                return
         pdfs = [path for path in paths if path.suffix.lower() == ".pdf"]
         if pdfs:
             # PDFs go to translation; media in the same drop still goes to processing.
@@ -2292,6 +2320,7 @@ class MainWindow(QMainWindow):
             (self.nav_home, "ホーム"),
             (self.nav_process, "処理"),
             (self.nav_translate, "PDF翻訳"),
+            (self.nav_markdown, "Markdown→PDF"),
             (self.nav_history, "履歴"),
             (self.nav_settings, "設定"),
             (self.nav_help, "ヘルプ"),

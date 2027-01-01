@@ -12,7 +12,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-0b1012" /></a>
 </p>
 
-<p align="center"><a href="https://github.com/Kou-256/Lectavo/releases/latest/download/Lectavo-setup-0.5.8-x64.exe"><strong>⬇ Download for Windows (0.5.8)</strong></a> ・ <a href="https://lectavo.vercel.app">Website (Japanese)</a> ・ <a href="README.md">日本語</a> ・ English</p>
+<p align="center"><a href="https://github.com/Kou-256/Lectavo/releases/latest/download/Lectavo-setup-0.5.9-x64.exe"><strong>⬇ Download for Windows (0.5.9)</strong></a> ・ <a href="https://lectavo.vercel.app">Website (Japanese)</a> ・ <a href="README.md">日本語</a> ・ English</p>
 
 ![Lectavo home screen](docs/images/lectavo-home.png)
 
@@ -70,7 +70,7 @@ Only the text is translated and written back onto the original page, in four ste
 
 ## Download
 
-Download `Lectavo-setup-0.5.8-x64.exe` from the [latest GitHub Release](https://github.com/Kou-256/Lectavo/releases/latest). The installed application does not require Python, pip, Git, a virtual environment, or a separate `ffmpeg.exe`.
+Download `Lectavo-setup-0.5.9-x64.exe` from the [latest GitHub Release](https://github.com/Kou-256/Lectavo/releases/latest). The installed application does not require Python, pip, Git, a virtual environment, or a separate `ffmpeg.exe`.
 
 - Windows 10 / 11 x64
 - Japanese UI by default
@@ -79,11 +79,11 @@ Download `Lectavo-setup-0.5.8-x64.exe` from the [latest GitHub Release](https://
 - GPU optional; CPU-only operation is supported
 - Desktop and Start Menu shortcuts enabled by default (checked again on every update)
 
-The current `0.5.8` binary is self-signed (publisher "Lectavo / Kou Hashizume"). Because the certificate is not from a trusted authority, Windows SmartScreen or an "unknown publisher" prompt may still appear. Compare the download with the SHA-256 value attached to the release.
+The current `0.5.9` binary is self-signed (publisher "Lectavo / Kou Hashizume"). Because the certificate is not from a trusted authority, Windows SmartScreen or an "unknown publisher" prompt may still appear. Compare the download with the SHA-256 value attached to the release.
 
 ## Basic use
 
-1. Run `Lectavo-setup-0.5.8-x64.exe`.
+1. Run `Lectavo-setup-0.5.9-x64.exe`.
 2. Launch Lectavo from the desktop or Start Menu.
 3. Add videos with the file button, folder link, or drag and drop.
 4. Choose combined output or per-video output.
@@ -176,14 +176,21 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance and [SECURITY.md
 
 ## Changelog
 
+### New in 0.5.9
+
+- **Markdown→PDF**: a new page in the sidebar. Drop Markdown files (.md) and choose the paper (A4, B5, A5, Letter), text size and page numbers; the preview updates as you change them, and several files can be converted at once.
+- Headings, lists, task lists, tables, code, quotes and images on the PC are supported. The text stays text in the PDF, so it can be searched and copied. Images on the internet are not downloaded.
+- PDFs are saved next to the original files (or in a folder you choose) and never overwrite an existing file. "Open in PDF translation" on the done screen translates them right away.
+- Download `Lectavo-setup-0.5.9-x64.exe`.
+
+<details>
+<summary>Earlier versions</summary>
+
 ### New in 0.5.8
 
 - **Choosing a model**: the built-in local LLM's models are now chosen with check boxes. The model in use has a tinted frame and an "In use" badge, and clicking anywhere on a row chooses it.
 - **PDF translation**: fixed "Gemma 4 12B is not downloaded" appearing when only another model, such as Qwen3 4B Instruct, was downloaded. Translation now uses the model shown as in use.
 - Download `Lectavo-setup-0.5.8-x64.exe`.
-
-<details>
-<summary>Earlier versions</summary>
 
 ### New in 0.5.7
 
