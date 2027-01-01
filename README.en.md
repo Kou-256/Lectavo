@@ -4,7 +4,7 @@
 
 <h1 align="center">Lectavo</h1>
 
-<p align="center"><strong>Lecture videos and English papers, turned into material you can read.</strong><br />Slide PDFs, transcripts and lecture notes from videos; PDFs translated with their figures and equations kept in place.<br />A free Windows app that runs entirely on your PC.</p>
+<p align="center"><strong>Lecture videos and English papers, turned into material you can read.</strong><br />Slide PDFs, transcripts and lecture notes from videos; PDFs translated with their figures and equations kept in place; Markdown notes turned into PDFs.<br />A free Windows app that runs entirely on your PC.</p>
 
 <p align="center">
   <a href="https://github.com/Kou-256/Lectavo/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Kou-256/Lectavo?color=19b4a9&label=release" /></a>
@@ -45,6 +45,15 @@ Only the text is translated and written back onto the original page, in four ste
 | Selections span pages and follow the reading order of two-column pages. | Rewrite and move translations; cut out, move or replace figures; add text and images. |
 
 <sub>The paper in these screens is sample text written for Lectavo (`scripts/generate_translate_sample.py`).</sub>
+
+## Markdown to PDF
+
+![The Markdown to PDF page: a list of files, paper and text size settings, and a preview of the PDF](docs/images/markdown-pdf.png)
+
+- Drop Markdown files (.md) to turn them into PDFs; several files can be converted at once.
+- Choose the paper (A4, B5, A5, Letter), text size and page numbers, and watch the preview update.
+- Headings, lists, task lists, tables, code, quotes and images on your PC are supported. The text stays text, so it can be searched and copied.
+- PDFs are saved next to the original files and never overwrite an existing file. They can go straight on to PDF translation.
 
 ## Highlights
 
